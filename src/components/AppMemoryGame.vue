@@ -1,29 +1,23 @@
 <template>
-    <section
-        ref="gameWrapperRef"
-        class="az-game"
-        :class="{ 'az-game--inside-iframe': isIframe }"
-    >
-        <BlockDashboard
-            game-layout="landscape"
-            :inert="gameScreen !== 'game'"
-        >
+    <Application ref="gameWrapperRef" layout="landscape" themes="dark" type="game">
+        <Dashboard :inert="gameScreen !== 'game'">
             <template #start>
-                {{ state?.mode === 'vsAI' ? 'Matched pairs' : 'Moves' }}: <b>{{ state?.mode === 'vsAI' ? (state?.playerPairs ?? 0) : (state?.moves ?? 0) }}</b>
+                {{ isDashboardVsAI ? 'Matched pairs' : 'Moves' }}: <b>{{ isDashboardVsAI ? (state?.playerPairs ?? 0) : (state?.moves ?? 0) }}</b>
             </template>
 
-            <template v-if="state?.mode === 'vsAI'" #center>
-                <BlockDashboardTurn :current-turn="state?.currentTurn ?? 'player'" />
+            <template v-if="isDashboardVsAI" #center>
+                <DashboardTurn :current-turn="state?.currentTurn ?? 'player'" />
             </template>
 
             <template #end>
-                <BlockDashboardTimer :label="timerLabel" :time="state?.time ?? 0" />
+                <DashboardTimer :label="timerLabel" :time="dashboardTime" />
             </template>
-        </BlockDashboard>
+        </Dashboard>
 
         <GameBoard
             ref="gameBoardRef"
             :game-mode="selectedSettings.gameMode"
+            :game-name="gameName"
             :game-time="selectedSettings.gameTime"
             :pair-count="selectedSettings.pairCount"
             :screen-active="gameScreen === 'game'"
@@ -57,10 +51,7 @@
                 @close="setGameScreen('menu')"
             />
 
-            <ScreenHowToPlay
-                v-if="gameScreen === 'howToPlay'"
-                @close="setGameScreen('menu')"
-            />
+            <ScreenHowToPlay v-if="gameScreen === 'howToPlay'" @close="setGameScreen('menu')" />
 
             <ScreenSettings
                 v-if="gameScreen === 'settings'"
@@ -68,43 +59,48 @@
                 :game-time="selectedSettings.gameTime"
                 :has-active-game="hasStartedGame"
                 :pair-count="selectedSettings.pairCount"
+                :settings-key="settingsKey"
                 @close="setGameScreen('menu')"
                 @save="saveSettings"
             />
         </Screen>
-    </section>
+    </Application>
 
-    <BlockSplinter :inert="showInput" :is-iframe="isIframe" />
+    <Copyright :inert="showInput" />
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { Application, Copyright, Dashboard, DashboardTimer, DashboardTurn, Screen, ScreenHighScores, useKeyboardShortcuts, useStorageKeys } from 'vue-design-system'
 
 import { useSettings } from '@/composables/useSettings'
 
-import BlockDashboard from '@/components/BlockDashboard.vue'
-import BlockDashboardTimer from '@/components/BlockDashboardTimer.vue'
-import BlockDashboardTurn from '@/components/BlockDashboardTurn.vue'
-import BlockSplinter from '@/components/BlockSplinter.vue'
 import GameBoard from '@/components/GameBoard.vue'
-import Screen from '@/components/Screen.vue'
-import ScreenHighScores from '@/components/ScreenHighScores.vue'
 import ScreenHowToPlay from '@/components/ScreenHowToPlay.vue'
 import ScreenSettings from '@/components/ScreenSettings.vue'
 
 import type { GameScreen, GameSettings } from '@/types/memoryGame'
 
-const { getSettings, saveSettings: saveStoredSettings } = useSettings()
+const gameName = 'Memory game'
+const { settingsKey, storageKey } = useStorageKeys(gameName)
+const { getSettings, saveSettings: saveStoredSettings } = useSettings(settingsKey)
 
 const gameBoardRef = ref<InstanceType<typeof GameBoard> | null>(null)
-const gameWrapperRef = ref<HTMLElement | null>(null)
+const gameWrapperRef = ref<InstanceType<typeof Application> | null>(null)
 const gameScreen = ref<GameScreen>('menu')
 const selectedSettings = ref<GameSettings>(getSettings())
-const gameName = 'Memory game'
-const storageKey = `vue-${gameName.trim().toLowerCase().replace(/\s+/g, '-')}`
-const isIframe = window.parent !== window
 const state = computed(() => gameBoardRef.value?.state)
 const hasStartedGame = computed(() => gameBoardRef.value?.hasStartedGame ?? false)
+const dashboardTime = computed(() => {
+    if (hasStartedGame.value || gameScreen.value === 'game') return state.value?.time ?? 0
+
+    return (selectedSettings.value.gameTime ?? 0) * 60
+})
+const isDashboardVsAI = computed(() => {
+    const mode = hasStartedGame.value ? state.value?.mode : selectedSettings.value.gameMode
+
+    return mode === 'vsAI'
+})
 const showInput = computed(() => gameBoardRef.value?.showInput ?? false)
 const timerLabel = computed(() => selectedSettings.value.gameTime === null ? 'Time' : 'Time left')
 
@@ -138,52 +134,25 @@ const saveSettings = (settings: GameSettings, focusBoard: boolean) => {
     setGameScreen('menu')
 }
 
-const handleKeyShortcut = (event: KeyboardEvent) => {
-    if (showInput.value || gameBoardRef.value?.showResultOverlay) return
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
-    if (event.target instanceof HTMLElement && (
-        event.target.isContentEditable
-        || event.target.matches('input:not([type="radio"]), textarea, select')
-    )) return
-
-    const key = event.key.toLowerCase()
-
-    if (!['m', 'p', 'r', 's'].includes(key)) return
-    if (['p', 'r'].includes(key) && (!hasStartedGame.value || gameScreen.value !== 'game')) return
-
-    event.preventDefault()
-
-    if (key === 'm') setGameScreen('menu')
-    if (key === 'p') gameBoardRef.value?.togglePause()
-    if (key === 'r') playGame(true)
-    if (key === 's') setGameScreen('settings')
-}
+useKeyboardShortcuts({
+    gameScreen,
+    hasStartedGame,
+    onMenu: () => setGameScreen('menu'),
+    onPause: () => gameBoardRef.value?.togglePause(),
+    onRestart: () => playGame(true),
+    onSettings: () => setGameScreen('settings'),
+    showInput: () => gameBoardRef.value?.isEnding ?? false
+})
 
 watch(gameScreen, async nextGameScreen => {
     if (nextGameScreen === 'game') return
 
     await nextTick()
-    gameWrapperRef.value?.querySelector<HTMLButtonElement>('.az-screen button')?.focus()
-})
-
-onMounted(() => {
-    window.addEventListener('keydown', handleKeyShortcut)
-})
-
-onUnmounted(() => {
-    window.removeEventListener('keydown', handleKeyShortcut)
+    gameWrapperRef.value?.applicationRef?.querySelector<HTMLButtonElement>('.az-screen button')?.focus()
 })
 </script>
 
 <style lang="scss" scoped>
-.az-game {
-    position: relative;
-
-    &:not(.az-game--inside-iframe) {
-        margin-block-start: 24px;
-    }
-}
-
 .az-illustration {
     position: absolute;
     background-position: center;

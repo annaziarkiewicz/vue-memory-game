@@ -1,10 +1,11 @@
 <template>
     <Layout>
-        <AppMemory />
+        <AppMemoryGame />
     </Layout>
 </template>
 
 <script lang="ts" setup>
-import Layout from '@/layouts/Cardboard.vue'
-import AppMemory from '@/components/AppMemory.vue'
+import { Cardboard as Layout } from 'vue-design-system'
+
+import AppMemoryGame from '@/components/AppMemoryGame.vue'
 </script>

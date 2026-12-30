@@ -3,40 +3,26 @@
         class="az-settings"
         close-label="Close settings"
         heading="Settings"
+        description="Customize the game to match your preferences before you start playing. Your selected settings will be automatically used when starting a new game."
+        settings-actions
+        :settings-warning="showChangeWarning"
         variant="mint"
+        @cancel="cancelWarning"
         @close="emit('close')"
+        @continue="saveSettings"
+        @save-settings="handleSave"
     >
-        <GameAnnouncer :text="settingsAnnouncement" />
+        <Announcer :text="settingsAnnouncement" />
 
         <div class="az-settings__content">
-            <div class="az-settings__description">
-                Customize the game to match your preferences before you start playing.
-                Your selected settings will be automatically used when starting a new game.
-            </div>
-
             <div class="az-settings__row">
-                <div
+                <ScreenSection
                     class="az-settings__column"
-                    role="group"
-                    aria-labelledby="az-settings-game-mode-heading"
-                    aria-describedby="az-settings-game-mode-description"
+                    heading="Game type:"
+                    description="Choose whether you want to play solo or against AI."
                 >
-                    <div
-                        id="az-settings-game-mode-heading"
-                        class="az-settings__column-heading"
-                    >
-                        Game type:
-                    </div>
-
-                    <div
-                        id="az-settings-game-mode-description"
-                        class="az-settings__column-description"
-                    >
-                        Choose whether you want to play solo or against AI.
-                    </div>
-
                     <div class="az-settings__options">
-                        <ScreenRadioButton
+                        <RadioButton
                             :checked="selectedGameMode === 'solo'"
                             id="game-mode-solo"
                             label="Play solo"
@@ -46,7 +32,7 @@
                             @change="selectGameMode('solo')"
                         />
 
-                        <ScreenRadioButton
+                        <RadioButton
                             :checked="selectedGameMode === 'vsAI'"
                             id="game-mode-vs-ai"
                             label="Play vs AI"
@@ -56,110 +42,44 @@
                             @change="selectGameMode('vsAI')"
                         />
                     </div>
-                </div>
+                </ScreenSection>
 
-                <div
+                <ScreenSection
                     class="az-settings__column"
-                    role="group"
-                    aria-labelledby="az-settings-pair-count-heading"
-                    aria-describedby="az-settings-pair-count-description"
+                    heading="Number of pairs:"
+                    description="Choose how many matching pairs to find."
                 >
-                    <div
-                        id="az-settings-pair-count-heading"
-                        class="az-settings__column-heading"
-                    >
-                        Number of pairs:
-                    </div>
-
-                    <div
-                        id="az-settings-pair-count-description"
-                        class="az-settings__column-description"
-                    >
-                        Choose how many matching pairs to find.
-                    </div>
-
-                    <ScreenSlider
+                    <Slider
                         color="rose"
                         :model-value="selectedPairCount"
                         :options="pairCountOptions"
                         @update:model-value="selectPairCount"
                     />
-                </div>
+                </ScreenSection>
 
-                <div
+                <ScreenSection
                     class="az-settings__column"
-                    role="group"
-                    aria-labelledby="az-settings-game-time-heading"
-                    aria-describedby="az-settings-game-time-description"
+                    heading="Game time:"
+                    description="Choose how long the game should last."
                 >
-                    <div
-                        id="az-settings-game-time-heading"
-                        class="az-settings__column-heading"
-                    >
-                        Game time:
-                    </div>
-
-                    <div
-                        id="az-settings-game-time-description"
-                        class="az-settings__column-description"
-                    >
-                        Choose how long the game should last.
-                    </div>
-
-                    <ScreenSlider
+                    <Slider
                         color="navy"
                         :model-value="selectedGameTime"
                         :options="gameTimeOptions"
                         @update:model-value="selectGameTime"
                     />
-                </div>
+                </ScreenSection>
             </div>
-
-            <div v-if="showChangeWarning" class="az-settings__warning">
-                <div class="az-settings__warning-text" role="alert">
-                    Changing these settings will restart your current game.
-                </div>
-
-                <div class="az-settings__warning-actions">
-                    <button
-                        class="az-settings__button az-settings__button--rose"
-                        type="button"
-                        @click="cancelWarning"
-                    >
-                        Cancel
-                    </button>
-
-                    <button
-                        class="az-settings__button az-settings__button--mint"
-                        type="button"
-                        @click="saveSettings"
-                    >
-                        Continue
-                    </button>
-                </div>
-            </div>
-
-            <button
-                v-else
-                class="az-settings__button az-settings__button--mint"
-                type="button"
-                @click="handleSave"
-            >
-                Save settings
-            </button>
         </div>
     </ScreenContainer>
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { Announcer, RadioButton, ScreenContainer, ScreenSection, Slider } from 'vue-design-system'
+import type { SliderOption, SliderValue } from 'vue-design-system'
 
 import { getGameTime, useSettings } from '@/composables/useSettings'
-
-import GameAnnouncer from '@/components/GameAnnouncer.vue'
-import ScreenContainer from '@/components/ScreenContainer.vue'
-import ScreenRadioButton from '@/components/ScreenRadioButton.vue'
-import ScreenSlider from '@/components/ScreenSlider.vue'
 
 import type {
     GameMode,
@@ -167,16 +87,13 @@ import type {
     GameTime,
     PairCount
 } from '@/types/memoryGame'
-import type {
-    SliderOption,
-    SliderValue
-} from '@/components/ScreenSlider.vue'
 
 const props = defineProps<{
     gameMode: GameMode
     gameTime: GameTime
     hasActiveGame: boolean
     pairCount: PairCount
+    settingsKey: string
 }>()
 
 const emit = defineEmits<{
@@ -194,7 +111,7 @@ const {
     isGamePairCount,
     isGameTime,
     pairCounts
-} = useSettings()
+} = useSettings(props.settingsKey)
 
 const pairCountOptions: SliderOption[] = pairCounts.map(value => ({
     label: `${value} pairs`,
@@ -248,17 +165,8 @@ const saveSettings = (event: MouseEvent) => {
     showChangeWarning.value = false
 }
 
-const focusWarningButton = (event: MouseEvent, selector: string) => {
-    if (event.detail !== 0 || !(event.currentTarget instanceof HTMLElement)) return
-
-    const screen = event.currentTarget.closest('.az-settings')
-
-    void nextTick(() => screen?.querySelector<HTMLButtonElement>(selector)?.focus())
-}
-
-const cancelWarning = (event: MouseEvent) => {
+const cancelWarning = () => {
     showChangeWarning.value = false
-    focusWarningButton(event, '.az-settings__content > .az-settings__button--mint')
 }
 
 const handleSave = (event: MouseEvent) => {
@@ -269,7 +177,6 @@ const handleSave = (event: MouseEvent) => {
         }
 
         showChangeWarning.value = true
-        focusWarningButton(event, '.az-settings__warning-actions .az-settings__button--rose')
         return
     }
 
@@ -292,12 +199,6 @@ watch(settingsChanged, changed => {
         color: $color-grey-300;
     }
 
-    &__description {
-        width: 100%;
-        font-size: 20px;
-        line-height: 1.5em;
-    }
-
     &__row {
         width: 100%;
         display: grid;
@@ -306,22 +207,8 @@ watch(settingsChanged, changed => {
     }
 
     &__column {
-        display: flex;
-        flex-direction: column;
-        gap: 24px;
-
-        &-heading {
-            margin-block-end: -16px;
-            font-size: 15px;
-            font-weight: 500;
-            line-height: 1.35em;
-            text-transform: uppercase;
-        }
-
-        &-description {
+        :deep(.az-screen-section__description) {
             min-height: 45px;
-            font-size: 15px;
-            line-height: 1.5em;
         }
     }
 
@@ -330,59 +217,6 @@ watch(settingsChanged, changed => {
         display: flex;
         flex-direction: column;
         gap: 8px;
-    }
-
-    &__warning {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 24px;
-
-        &-text {
-            font-size: 15px;
-            line-height: 1.5em;
-            color: $color-grey-300;
-            text-align: center;
-        }
-
-        &-actions {
-            display: flex;
-            flex-direction: row;
-            align-items: center;
-            gap: 12px;
-        }
-    }
-
-    &__button {
-        width: 320px;
-        padding: 20px 28px;
-        border-radius: 12px;
-        font-size: 18px;
-        font-weight: 500;
-        line-height: 1em;
-        color: $color-milk-100;
-        text-transform: uppercase;
-        transition: .25s;
-
-        &:focus-visible {
-            @include focus-ring($color-grey-300, 12px);
-        }
-
-        &--mint {
-            background: $color-mint-200;
-
-            &:hover {
-                background: $color-mint-300;
-            }
-        }
-
-        &--rose {
-            background: $color-rose-100;
-
-            &:hover {
-                background: $color-rose-200;
-            }
-        }
     }
 }
 </style>

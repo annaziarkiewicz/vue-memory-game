@@ -7,7 +7,7 @@
 
 ## System requirements
 
-- Node.js `20+`
+- Node.js `24+`
 - npm `10+`
 
 ## Required open ports

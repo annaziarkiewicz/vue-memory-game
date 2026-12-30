@@ -1,10 +1,15 @@
 <template>
-    <div
+    <Board
         ref="gameBoardRef"
-        class="az-board"
+        :aria-label="screenActive ? `${gameName} card grid` : undefined"
+        :background="'solid'"
+        :border="false"
         :class="`az-board--pairs-${pairCount}`"
+        :cols="40"
         :role="screenActive ? 'group' : undefined"
-        :aria-label="screenActive ? 'Memory card grid' : undefined"
+        :rows="27"
+        :tile-size="24"
+        variant="light"
         @focusin="updateFocusedCard"
         @keydown="handleCardNavigation"
     >
@@ -13,6 +18,7 @@
             :key="`${gameBoardKey}-${index}`"
             :card-number="index + 1"
             :disabled="!canRevealCard || card.revealed"
+            :finished="isEnding"
             :image="card.image"
             :inert="cardsInert"
             :matched="matchedIndices.includes(index)"
@@ -21,34 +27,27 @@
             @click="handleCardClick(index)"
         />
 
-        <GameAnnouncer :text="gameAnnouncement" />
+        <Announcer :text="gameAnnouncement" />
 
-        <BlockOverlayText
-            v-if="overlayText"
-            :text="overlayText"
-        />
+        <OverlayText v-if="overlayText" :text="overlayText" />
 
-        <BlockOverlayInput
+        <OverlayInput
             v-if="showInput"
             heading="What's your name?"
             placeholder="Type your name and hit enter"
             @close="closeInput"
             @submit="submitScore"
         />
-    </div>
+    </Board>
 </template>
 
 <script lang="ts" setup>
-import { computed, onUnmounted, readonly, ref, toRef, useTemplateRef } from 'vue'
+import { computed, onUnmounted, readonly, toRef, useTemplateRef } from 'vue'
+import { Announcer, Board, OverlayInput, OverlayText, useFocus, useGameEnd, useScores } from 'vue-design-system'
 
 import { useAnnouncements } from '@/composables/useAnnouncements'
-import { useFocus } from '@/composables/useFocus'
 import { useGame } from '@/composables/useGame'
-import { useScores } from '@/composables/useScores'
 
-import BlockOverlayInput from '@/components/BlockOverlayInput.vue'
-import BlockOverlayText from '@/components/BlockOverlayText.vue'
-import GameAnnouncer from '@/components/GameAnnouncer.vue'
 import GameCard from '@/components/GameCard.vue'
 
 import type {
@@ -61,6 +60,7 @@ import type {
 
 const props = defineProps<{
     gameMode: GameMode
+    gameName: string
     gameTime: GameTime
     pairCount: PairCount
     screenActive: boolean
@@ -71,7 +71,8 @@ const emit = defineEmits<{
     (event: 'navigate', gameScreen: Extract<GameScreen, 'game' | 'menu' | 'highScores'>): void
 }>()
 
-const gameBoardRef = useTemplateRef<HTMLDivElement>('gameBoardRef')
+const gameBoardRef = useTemplateRef<InstanceType<typeof Board>>('gameBoardRef')
+const { beginGameEnd, isEnding, resetGameEnd, showInput, showResultOverlay } = useGameEnd(() => showResultScreen())
 const { addScore, isHighScore } = useScores(props.storageKey)
 const game = useGame(
     toRef(props, 'gameTime'),
@@ -99,7 +100,7 @@ const { gameAnnouncement } = useAnnouncements({
     gameBoardKey,
     isActive,
     matchedIndices,
-    result,
+    result: computed(() => showInput.value || showResultOverlay.value ? result.value : null),
     resultOverlayText: toRef(() => resultOverlayText.value),
     screenActive: toRef(props, 'screenActive'),
     state
@@ -113,48 +114,35 @@ const {
     cols: toRef(() => props.pairCount > 8 ? props.pairCount / 2 : 4),
     elementClass: 'az-card',
     elementsInert: cardsInert,
-    gameBoardRef
+    gameBoardRef: toRef((): HTMLDivElement | null => gameBoardRef.value?.$el ?? null)
 })
 
-const showInput = ref(false)
-const showResultOverlay = ref(false)
-const winningScore = ref<number | null>(null)
-
-let resultTimeoutId: number | null = null
+const hasWinningScore = (gameResult: GameResult) => {
+    return gameResult.finishReason === 'allPairsMatched'
+        && gameResult.winner === 'player'
+        && gameResult.score > 0
+}
 
 const resultOverlayText = computed(() => {
     if (!result.value) return ''
-    if (result.value.finishReason === 'timeExpired') {
-        return `Matched pairs: ${result.value.playerPairs}`
-    }
-    if (result.value.mode === 'vsAI' && result.value.winner !== 'player') {
-        return `Matched pairs: ${result.value.playerPairs}`
-    }
-    if (result.value.score > 0) return `Score: ${result.value.score}`
-    if (result.value.mode === 'vsAI') return `Matched pairs: ${result.value.playerPairs}`
 
-    return `Moves: ${result.value.moves}`
+    const { finishReason, mode, moves, playerPairs, score } = result.value
+
+    if (hasWinningScore(result.value)) return `Score: ${score}`
+    if (finishReason === 'timeExpired' || mode === 'vsAI') return `Matched pairs: ${playerPairs}`
+
+    return `Moves: ${moves}`
 })
 
 const overlayText = computed(() => {
     if (showResultOverlay.value) return resultOverlayText.value
-    if (state.value.paused && props.screenActive && !showInput.value) return 'PAUSED'
+    if (state.value.paused && props.screenActive && !isEnding.value) return 'PAUSED'
 
     return ''
 })
 
-const clearResultTimeout = () => {
-    if (resultTimeoutId === null) return
-
-    clearTimeout(resultTimeoutId)
-    resultTimeoutId = null
-}
-
 const resetBoardState = () => {
-    clearResultTimeout()
-    showInput.value = false
-    showResultOverlay.value = false
-    winningScore.value = null
+    resetGameEnd()
     focusedCardIndex.value = 0
 }
 
@@ -171,29 +159,9 @@ const showResultScreen = () => {
 
 const onGameFinished = (gameResult: GameResult) => {
     paused.value = true
-    showInput.value = false
-    showResultOverlay.value = true
     emit('navigate', 'game')
 
-    clearResultTimeout()
-
-    const qualifiesForHighScores = gameResult.finishReason === 'allPairsMatched'
-        && gameResult.winner === 'player'
-        && gameResult.score >= 1
-        && isHighScore(gameResult.score)
-
-    resultTimeoutId = window.setTimeout(() => {
-        resultTimeoutId = null
-        showResultOverlay.value = false
-
-        if (qualifiesForHighScores) {
-            winningScore.value = gameResult.score
-            showInput.value = true
-            return
-        }
-
-        showResultScreen()
-    }, 2000)
+    beginGameEnd(hasWinningScore(gameResult) && isHighScore(gameResult.score))
 }
 
 const startGame = (focusBoard = false) => {
@@ -221,11 +189,11 @@ const togglePause = () => {
 }
 
 const submitScore = (name: string) => {
-    if (!showInput.value || winningScore.value === null) return
+    if (!showInput.value || !result.value) return
 
     addScore({
         name,
-        score: winningScore.value
+        score: result.value.score
     })
 
     resetBoard()
@@ -240,29 +208,27 @@ defineExpose({
     hasStartedGame: readonly(isActive),
     resumeGame,
     showInput: readonly(showInput),
-    showResultOverlay: readonly(showResultOverlay),
+    isEnding,
     startGame,
     state: readonly(state),
     togglePause
 })
 
 onUnmounted(() => {
-    clearResultTimeout()
     game.stopAll()
 })
 </script>
 
 <style lang="scss" scoped>
 .az-board {
-    position: relative;
-    width: 960px;
-    height: 648px;
     padding: 24px;
     display: grid;
     justify-content: center;
     align-content: center;
     gap: 24px;
-    background: $color-milk-200;
+    @container style(--theme: dark) {
+        background: $color-sand-600;
+    }
 
     &--pairs-4 {
         grid-template-columns: repeat(4, 132px);

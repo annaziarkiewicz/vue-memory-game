@@ -1,10 +1,9 @@
 import { computed, ref, watch, type Ref } from 'vue'
+import { useDelay, useTimer } from 'vue-design-system'
 
 import { useAI } from '@/composables/useAI'
 import { useCards } from '@/composables/useCards'
-import { useDelay } from '@/composables/useDelay'
 import { getGameTime } from '@/composables/useSettings'
-import { useTimer } from '@/composables/useTimer'
 
 import type {
     FinishReason,

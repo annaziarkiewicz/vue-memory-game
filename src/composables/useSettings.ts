@@ -4,7 +4,7 @@ export const getGameTime = (mode: GameMode, time: GameTime): GameTime => {
     return mode === 'vsAI' ? null : time
 }
 
-export const useSettings = () => {
+export const useSettings = (settingsKey: string) => {
     const defaultSettings: GameSettings = {
         gameMode: 'solo',
         gameTime: null,
@@ -13,7 +13,6 @@ export const useSettings = () => {
 
     const gameTimes: GameTime[] = [1, 2, 3, null]
     const pairCounts: PairCount[] = [4, 6, 8, 10, 12]
-    const storageKey = 'vue-memory-settings'
 
     const hasSettingsChanged = (current: GameSettings, next: GameSettings) => {
         return current.gameMode !== next.gameMode
@@ -49,7 +48,7 @@ export const useSettings = () => {
 
     const getSettings = (): GameSettings => {
         try {
-            const value = localStorage.getItem(storageKey)
+            const value = localStorage.getItem(settingsKey)
 
             if (!value) return defaultSettings
 
@@ -76,7 +75,7 @@ export const useSettings = () => {
         }
 
         try {
-            localStorage.setItem(storageKey, JSON.stringify(nextSettings))
+            localStorage.setItem(settingsKey, JSON.stringify(nextSettings))
         } catch {
             return
         }

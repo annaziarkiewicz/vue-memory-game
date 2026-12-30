@@ -1,6 +1,7 @@
 <template>
     <div
         class="az-card"
+        :class="{ 'az-card--finished': finished }"
         role="button"
         :aria-disabled="disabled"
         :aria-label="cardLabel"
@@ -24,6 +25,7 @@ import { getCardColor } from '@/composables/useCards'
 const props = defineProps<{
     cardNumber: number
     disabled: boolean
+    finished: boolean
     image: string
     inert: boolean
     matched: boolean
@@ -81,7 +83,8 @@ const onKeydown = (event: KeyboardEvent) => {
     perspective: 480px;
 
     &:focus-visible {
-        @include focus-ring($color-grey-300, 12px);
+        @include themes(--focus-ring-color, $art: $color-grey-300, $dark: $color-sand-100);
+        @include focus-ring(var(--focus-ring-color), 12px);
     }
 
     &__inner {
@@ -92,17 +95,26 @@ const onKeydown = (event: KeyboardEvent) => {
         transition: transform .25s ease;
     }
 
+    &--finished &__inner {
+        transition: none;
+    }
+
     &__front,
     &__back {
         position: absolute;
         width: 100%;
         height: 100%;
+        @include themes(background-color, $art: $color-milk-600, $dark: $color-grey-300);
         border-radius: 12px;
         backface-visibility: hidden;
     }
 
     &__front {
-        background-image: url('@/assets/mermaid-card.png');
+        @include themes(
+            background-image,
+            $art: url('@/assets/mermaid-card-art.png'),
+            $dark: url('@/assets/mermaid-card-dark.png')
+        );
         background-position: center;
         background-size: cover;
     }
